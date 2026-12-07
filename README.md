@@ -94,7 +94,74 @@ fairness-generalization-slt/
 
 ## Results
 
-_To be filled in after the full run (see `results/`)._
+All numbers are from the full run on the UCI Adult dataset (48,842 records): the mean over 5 random 70/30 splits for Steps 2–4, and over 3 splits for Step 5. Full tables are in `results/` and plots in `figures/`.
+
+### 1. Data (Step 1)
+
+| Group | Share of data | P(income > 50K) |
+|---|---|---|
+| Male | 66.9% | 30.4% |
+| Female | 33.1% | 10.9% |
+| White | 85.5% | 25.4% |
+| Non-white | 14.5% | 15.3% |
+
+The label is imbalanced (23.9% earn > 50K), and base rates already differ strongly by sex. `relationship` is a near-perfect proxy for sex: "Husband" is 100% male and "Wife" is 99.9% female.
+
+### 2. Baseline models generalize well (Step 2)
+
+| Model | Train accuracy | Test accuracy | Generalization gap |
+|---|---|---|---|
+| Logistic regression | 84.72% | 84.53% | 0.0020 |
+| Linear SVM | 84.78% | 84.56% | 0.0022 |
+
+With about 34,000 training examples and a linear model, empirical risk is a very good estimate of the true risk, as uniform-convergence and Rademacher bounds predict.
+
+### 3. The baseline is unfair (Step 3, logistic regression, test set)
+
+| | Selection rate (privileged) | Selection rate (protected) | DP difference | Disparate impact | Equalized odds diff. |
+|---|---|---|---|---|---|
+| Sex (Male vs. Female) | 25.7% | 7.0% | 0.187 | **0.27** | 0.141 |
+| Race (White vs. Non-white) | 20.9% | 11.1% | 0.098 | **0.53** | 0.095 |
+
+Both fail the "80% rule" (disparate impact < 0.8). Women with high income are also recognized less often (true-positive rate 46.4% vs. 60.5% for men).
+
+### 4. Fairness methods: before vs. after (Step 4, sex, logistic regression)
+
+| Method | Test accuracy | DP difference | Equalized odds diff. | Generalization gap |
+|---|---|---|---|---|
+| Baseline (before) | 84.5% | 0.187 | 0.141 | 0.002 |
+| Unawareness (drop `sex`) | 84.5% | 0.179 | 0.116 | 0.002 |
+| Reweighing | 83.9% | 0.086 | 0.141 | 0.003 |
+| Fairness-regularized ERM | 83.8% | 0.095 | 0.107 | 0.003 |
+| Group thresholds (demographic parity) | 82.5% | **0.004** | 0.314 | 0.002 |
+| Group thresholds (equal opportunity) | 84.2% | 0.143 | **0.054** | 0.003 |
+
+- **Unawareness barely helps** (0.187 → 0.179) because `relationship` and other features still encode sex.
+- **Reweighing and the fairness penalty halve unfairness for about 0.6–0.7 points of accuracy.** Exact demographic parity costs 2 points.
+- **Fairness criteria conflict.** Equalizing selection rates more than doubles the equalized-odds difference (0.141 → 0.314), as expected when base rates differ (Kleinberg et al., 2017).
+- **Fairness did not hurt generalization.** The 0-1 generalization gap stays at 0.002–0.003 for every method, and the fairness reached on the training set holds on the test set (train vs. test DP differ by less than 0.005).
+- The linear SVM gives the same picture: reweighing lowers DP to 0.072 at 83.8% accuracy.
+
+### 5. Statistical learning theory analysis (Step 5)
+
+**Model complexity.** For logistic regression, increasing C (weaker regularization) raises ‖w‖ from 0.54 to 5.85, and the Rademacher complexity term rises with it (0.020 → 0.219). The observed surrogate-loss gap follows the same trend (0.0015 → 0.0054) but stays far below the bound, which is valid but loose. Very strong regularization (C = 0.0001) underfits (test error 21.0% vs. 15.5%).
+
+| RBF-SVM γ | Train error | Test error | Gap |
+|---|---|---|---|
+| 0.001 | 16.4% | 16.7% | 0.003 |
+| 0.1 | 13.3% | **14.8%** | 0.015 |
+| 1 | 7.8% | 17.8% | 0.100 |
+| 3 | 5.7% | 20.1% | **0.144** |
+
+The kernel SVM shows the classic picture: as model complexity grows, empirical risk keeps falling, but the generalization gap grows and test error rises past γ = 0.1 (overfitting).
+
+**Sample size.** The generalization gap shrinks as the training set grows, roughly like 1/√n (`figures/step5b_learning_curves.png`). Smaller groups (women, non-white people) contribute fewer training samples, so their per-group error estimates are noisier.
+
+**Fairness as a constraint on the hypothesis class.** Increasing the fairness penalty μ lowers the DP difference from about 0.19 to about 0.10, raises test error by about 0.6 points, and slightly reduces ‖w‖ and the gap (`figures/step5c_fairness_sweep.png`). In learning-theory terms, the constraint increases approximation error (lower accuracy) while not increasing, and slightly lowering, estimation error (the gap).
+
+### Conclusion
+
+On Adult, a fairness intervention can cut demographic disparity roughly in half for less than one point of accuracy, without increasing the generalization gap. With this much data, fairness achieved on the training set carries over to unseen data. The cost of fairness here is an approximation cost (a smaller effective hypothesis class), not an estimation cost. Different fairness definitions trade off against each other, so the choice of criterion matters as much as the method.
 
 ## References
 
